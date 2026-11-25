@@ -1,36 +1,75 @@
-import { getSession, signOut } from "next-auth/react";
+import { getSession } from "next-auth/react";
+
+let isFatalSessionError = false;
+let refreshPromise: Promise<any> | null = null;
 
 /**
- * 401 Unauthorized 에러 발생 시, 세션을 백그라운드에서 다시 불러온(Refresh) 후
+ * 재로그인 시 치명적 세션 에러 플래그를 초기화합니다.
+ */
+export function resetFatalSessionError() {
+  isFatalSessionError = false;
+}
+
+function notifySessionExpired() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("session-expired"));
+  }
+}
+
+/**
+ * 401 Unauthorized 에러 발생 시, 온라인 상태일 때만 세션을 백그라운드에서 다시 불러온(Refresh) 후
  * 투명하게 1회 자동 재시도하는 fetch 래퍼 함수입니다.
+ * 병렬 요청 시 중복 getSession() 호출을 방지하고, 치명적 만료 시 강제 로그아웃 대신 인앱 모달 이벤트를 발생시킵니다.
  */
 export async function fetchWithSessionRetry(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let response = await fetch(input, init);
 
-  // 401(Unauthorized) 에러 시 1회에 한해 세션을 갱신하고 다시 요청
+  // 401(Unauthorized) 에러 시 온라인 상태에서만 1회에 한해 세션을 갱신하고 다시 요청
   if (response.status === 401) {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      return response;
+    }
+
+    if (isFatalSessionError) {
+      notifySessionExpired();
+      return response;
+    }
+
     console.warn("401 Unauthorized received. Attempting to refresh session and retry...");
-    
-    // 강제로 NextAuth 세션을 갱신하여 백엔드(또는 Auth.js)에서 쿠키/토큰을 업데이트하도록 유도
-    const newSession = await getSession();
-    
-    // 만약 세션 갱신이 성공했다면 1회 재시도(Retry)
-    if (newSession && !newSession.error) {
-      // 기존 요청(init)에 Authorization 헤더가 있었다면 새 토큰으로 교체하여 직결 통신도 커버
+
+    try {
+      // 병렬 API 요청이 동시에 401을 만났을 때 getSession()을 1회만 공유 호출
+      if (!refreshPromise) {
+        refreshPromise = getSession().finally(() => {
+          refreshPromise = null;
+        });
+      }
+      const newSession = await refreshPromise;
+
+      if (!newSession || newSession.error === "RefreshAccessTokenError") {
+        isFatalSessionError = true;
+        notifySessionExpired();
+        return response;
+      }
+
+      // 세션 갱신 성공 시 1회 재시도(Retry)
+      let retryInit = init;
       if (init?.headers) {
         const headers = new Headers(init.headers);
         if (headers.has("Authorization") && (newSession as any).accessToken) {
           headers.set("Authorization", `Bearer ${(newSession as any).accessToken}`);
-          init.headers = headers;
+          retryInit = { ...init, headers };
         }
       }
-      response = await fetch(input, init);
-    }
-    
-    // 재시도 후에도 401이거나 세션에 RefreshAccessTokenError 가 있다면 로그아웃 처리
-    if (response.status === 401 || newSession?.error === "RefreshAccessTokenError") {
-      console.error("Session refresh failed or token is still invalid. Logging out.");
-      signOut();
+      response = await fetch(input, retryInit);
+
+      // 재시도 후에도 401이면 치명적 세션 만료로 판정하고 모달 알림
+      if (response.status === 401) {
+        isFatalSessionError = true;
+        notifySessionExpired();
+      }
+    } catch (err) {
+      console.error("Session refresh error:", err);
     }
   }
 

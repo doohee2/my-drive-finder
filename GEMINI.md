@@ -135,9 +135,16 @@
 - React Query의 `retry` 옵션에서 오프라인 감지 시 즉시 재시도를 중단(`return false`)시켜, 스피너 대기 없이 0.1초 만에 로컬 IndexedDB 캐시 데이터를 열어줍니다.
 - 온라인 복구 시 `refetchOnReconnect: true`, `refetchOnWindowFocus: true`로 드라이브 변경 사항을 자동 재동기화하며, NextAuth `SessionProvider`에 `session={!isOnline ? null : undefined}` 및 `refetchWhenOffline={false}`를 부여해 오프라인 부팅 시 세션 갱신 렉을 원천 봉쇄했습니다.
 
-### 🔑 3. Google OAuth 세션 유지 및 토큰 갱신 안정화 (Session Persistence)
-- **에러 세분화 분기 (`auth.ts`)**: 토큰 갱신 실패 시 `invalid_grant`, `invalid_client` 등 권한이 철회된 치명적 실패일 때만 강제 로그아웃(`RefreshAccessTokenError`)을 실행하고, 단순 네트워크 지연 등 일시적 실패는 무시하고 기존 토큰을 보존하여 다음 요청 시 재시도합니다.
-- **`fetchWithSessionRetry` 공용 래퍼**: 통신 중 401 Unauthorized 응답을 만나면 즉각 튕겨나가지 않고, 백그라운드에서 `getSession()`을 호출해 세션을 리프레시한 뒤 투명하게 1회 자동 재시도합니다. Google API 직결 통신 시에도 갱신된 Access Token으로 `Authorization` 헤더를 자동 교체합니다.
+### 🔑 3. Google OAuth 세션 유지 및 만료 처리 고도화 (Session Persistence & Cache Preservation)
+- **에러 세분화 분기 (`auth.ts`)**: 토큰 갱신 실패 시 `invalid_grant`, `invalid_client` 등 권한이 철회된 치명적 실패일 때만 `RefreshAccessTokenError`를 반환하고, 단순 네트워크 지연 등 일시적 실패는 무시하고 기존 토큰을 보존하여 다음 요청 시 재시도합니다.
+- **`fetchWithSessionRetry` 공용 래퍼 (Single-Flight & 오프라인 방어)**:
+  - 통신 중 401 Unauthorized 응답을 만나면 온라인(`navigator.onLine`) 상태일 때만 백그라운드에서 `getSession()`을 호출해 세션을 리프레시한 뒤 투명하게 1회 자동 재시도합니다 (병렬 요청 시 `refreshPromise`를 공유하여 중복 호출 차단).
+  - 치명적 만료(`RefreshAccessTokenError`) 확인 시 `isFatalSessionError` 플래그를 활성화해 연쇄 `getSession()` 호출을 막고, 강제 로그아웃 대신 커스텀 이벤트(`session-expired`)를 발행하여 인앱 모달을 호출합니다.
+- **세션 만료 안내 인앱 모달 (`Header.tsx`)**:
+  - 온라인 상태에서 세션 만료가 감지되면 중복 방지 가드(`isHandlingExpiryRef`)를 통해 단 1회만 인앱 모달(`isSessionExpiredOpen`)을 띄웁니다 (오프라인 상태에서는 일절 유보).
+  - **[나중에 (조회 유지)]** 선택 시 기존 로컬 캐시 데이터를 계속 검색·열람할 수 있으며, **[다시 로그인]** 선택 시 `resetFatalSessionError()` 후 즉시 Google 재인증을 연결합니다.
+- **즐겨찾기 및 로컬 캐시 보존 정책**:
+  - 세션이 만료되거나 사용자가 로그아웃하더라도 마지막으로 저장된 즐겨찾기 목록(`favoriteFolders`), 선택 폴더(`selectedFolder`), 동기화된 로컬 검색 데이터(`driveData_*`) 및 PWA 오프라인 캐시(`window.caches`)를 삭제하지 않고 보존하여 재로그인 전이나 오프라인에서도 즉시 열람 가능하도록 개선했습니다 (데이터 초기화는 즐겨찾기 탭의 '전체 캐시 초기화'를 통해 수동 제어).
 - **사전 갱신 & 장기 쿠키**: 토큰 만료 60초 전부터 사전 갱신(Early Refresh)을 시도하며, 브라우저 세션 쿠키 수명(`maxAge`)을 **180일**로 확장했습니다.
 
 ### 📦 4. Serwist 서비스 워커 및 캐싱 무결성 (`sw.ts`)
@@ -149,7 +156,7 @@
 ### 🛡️ 5. 엔터프라이즈 4단계 아키텍처 보안 하드닝
 - **Phase 1 (입력 검증 & 위생화)**: 모든 API 라우트에 `Zod` 스키마 검증(`safeParse`)을 적용하고, 500 에러 시 서버 내부 스택 트레이스 대신 `"요청을 처리할 수 없습니다."`로 응답을 위생화(Sanitization)했습니다.
 - **Phase 2 (비밀키 Zero-Leak)**: 구글 OAuth 클라이언트 시크릿 등 모든 민감 정보에서 `NEXT_PUBLIC_` 접두사를 완전히 배제하고 서버 환경 변수로 격리했습니다.
-- **Phase 3 (PWA 로그아웃 캐시 파괴)**: 로그아웃 시 단순 세션 종료를 넘어 브라우저 `caches`, `localforage(IndexedDB)`, `localStorage`의 모든 데이터를 완전히 삭제(Purge)하는 `handleSecureSignOut`을 장착했습니다.
+- **Phase 3 (수동 캐시 초기화 및 오프라인 캐시 보호)**: 세션 만료나 로그아웃 시에는 사용자의 즐겨찾기와 로컬 검색 캐시를 안전하게 보호하며, 사용자가 직접 데이터를 파기하고자 할 때는 즐겨찾기 탭의 '전체 캐시 초기화'(`clearAllCache`) 및 앱 안내 모달의 '서비스 워커 캐시 초기화'(`handleForceUpdate`)를 통해 명시적으로 삭제할 수 있도록 분리했습니다.
 - **Phase 4 (6대 HTTP 보안 헤더)**: `next.config.ts`를 통해 CSP(구글 폰트/아바타/API 도메인 허용망 포함), HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy를 전역 적용했습니다.
 
 ### 🎁 6. 숨겨진 고급 기능 (이스터에그 탐색기 & 멀티 모드 다운로더/업로더)
@@ -176,6 +183,10 @@ AUTH_SECRET="your-nextauth-random-secret-key"
 
 ## 7. 최근 주요 기능 및 UI/UX 수정 이력 (Changelog)
 
+- **Google OAuth 세션 만료 인앱 모달 도입 및 로컬 캐시 보호 고도화 (`fetchWithSessionRetry`, `Header`)**:
+  - 401 수신 시 온라인 상태일 때만 `getSession()`을 1회 공유 호출(Single-Flight)하고, 치명적 만료(`RefreshAccessTokenError`) 시 `isFatalSessionError` 가드로 병렬 요청의 연쇄 갱신 호출을 차단.
+  - 예고 없는 강제 로그아웃 대신 중복 방지 가드(`isHandlingExpiryRef`)가 적용된 **세션 만료 안내 인앱 모달(`isSessionExpiredOpen`)**을 띄워 **[나중에 (조회 유지)]** 또는 **[다시 로그인]**을 사용자가 선택할 수 있도록 개선 (오프라인 상태에서는 만료 검사 유보).
+  - 세션 만료나 로그아웃 시에도 마지막 사용자의 즐겨찾기 목록과 동기화된 로컬 캐시 데이터, PWA 오프라인 캐시가 삭제되지 않고 보존되도록 정책 개선.
 - **동기화 기록 부재 시 검색창 비활성화 및 원클릭 동기화 연동 (`SearchBar`)**:
   - 선택한 폴더의 동기화 기록(`lastSyncTime`)이 없을 경우, 검색 입력을 비활성화(`readOnly`)하고 *"검색 전, 폴더 동기화가 필요합니다. 클릭하면 폴더 동기화를 시작합니다."* 안내 문구를 노출.
   - 검색창 클릭 시 즉시 동기화가 시작되며, 동기화 중에는 실시간 진행률(`syncProgress`)이 표시되도록 구현.

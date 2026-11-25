@@ -1,19 +1,21 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession, signIn, signOut } from "next-auth/react";
 import { useSelectedFolder } from "@/hooks/useSelectedFolder";
 import { useDriveSync } from "@/hooks/useDriveSync";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import localforage from "localforage";
 import { APP_CONFIG } from "@/lib/config";
+import { resetFatalSessionError } from "@/lib/fetchWithSessionRetry";
 
 export function Header() {
   const { theme, setTheme } = useTheme();
   const { data: session } = useSession();
   const [mounted, setMounted] = useState(false);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
+  const [isSessionExpiredOpen, setIsSessionExpiredOpen] = useState(false);
+  const isHandlingExpiryRef = useRef(false);
 
   const [selectedFolder] = useSelectedFolder();
   const { isSyncing, syncProgress, lastSyncTime, sync } = useDriveSync(selectedFolder?.id);
@@ -22,6 +24,37 @@ export function Header() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // 오프라인 상태에서는 세션 만료 검사를 일절 유보하고, 온라인 상태에서 치명적 토큰 만료 시 단 1회만 인앱 모달 노출
+  useEffect(() => {
+    if (!isOnline) return;
+
+    if (session?.error === "RefreshAccessTokenError") {
+      if (!isHandlingExpiryRef.current) {
+        isHandlingExpiryRef.current = true;
+        setIsSessionExpiredOpen(true);
+      }
+    } else if (session && !session.error) {
+      isHandlingExpiryRef.current = false;
+      resetFatalSessionError();
+    }
+  }, [session, isOnline]);
+
+  // API 통신(fetchWithSessionRetry) 도중 감지된 세션 만료 이벤트 수신
+  useEffect(() => {
+    const handleSessionExpiredEvent = () => {
+      if (!isOnline) return;
+      if (!isHandlingExpiryRef.current) {
+        isHandlingExpiryRef.current = true;
+        setIsSessionExpiredOpen(true);
+      }
+    };
+
+    window.addEventListener("session-expired", handleSessionExpiredEvent);
+    return () => {
+      window.removeEventListener("session-expired", handleSessionExpiredEvent);
+    };
+  }, [isOnline]);
 
   const toggleTheme = () => {
     setTheme(theme === "dark" ? "light" : "dark");
@@ -50,20 +83,17 @@ export function Header() {
     }
   };
 
+  const handleSignIn = () => {
+    if (!isOnline) return;
+    resetFatalSessionError();
+    isHandlingExpiryRef.current = false;
+    setIsSessionExpiredOpen(false);
+    signIn("google");
+  };
+
   const handleSecureSignOut = async () => {
-    if (window.confirm("로그아웃 하시겠습니까? (로컬에 캐싱된 검색 데이터 및 오프라인 즐겨찾기 목록이 모두 보안성 향상을 위해 초기화됩니다)")) {
-      try {
-        if ("caches" in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map((key) => caches.delete(key)));
-        }
-        await localforage.clear();
-        localStorage.clear();
-      } catch (e) {
-        console.error("Secure sign-out cache clear error:", e);
-      } finally {
-        signOut();
-      }
+    if (window.confirm("로그아웃 하시겠습니까? (즐겨찾기 목록과 로컬에 캐시된 검색 데이터는 그대로 유지됩니다)")) {
+      signOut();
     }
   };
 
@@ -156,7 +186,7 @@ export function Header() {
               </button>
             ) : (
               <button
-                onClick={() => isOnline && signIn("google")}
+                onClick={handleSignIn}
                 disabled={!isOnline}
                 className="text-on-surface-variant hover:bg-surface-variant/50 p-2 rounded-full transition-colors flex items-center justify-center ml-1 disabled:opacity-30 disabled:cursor-not-allowed"
                 title={!isOnline ? "오프라인 상태에서는 로그인할 수 없습니다" : "로그인"}
@@ -210,6 +240,40 @@ export function Header() {
                 </a>
                 <span>{APP_CONFIG.lastModifiedText}</span>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Session Expired Modal */}
+      {isSessionExpiredOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4" onClick={() => setIsSessionExpiredOpen(false)}>
+          <div className="bg-surface dark:bg-surface-dim w-full max-w-sm rounded-2xl shadow-xl p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-start mb-4">
+              <h3 className="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary">account_circle</span>
+                로그인 세션 만료
+              </h3>
+              <button onClick={() => setIsSessionExpiredOpen(false)} className="text-on-surface-variant hover:text-on-surface">
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <p className="text-body-md font-body-md text-on-surface-variant leading-relaxed">
+              Google 계정 연결이 만료되었습니다. 최신 데이터를 동기화하려면 다시 로그인해 주세요.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setIsSessionExpiredOpen(false)}
+                className="bg-surface-container-high hover:bg-surface-variant text-on-surface border border-outline-variant/50 px-4 py-2 rounded-lg text-label-md font-medium transition-colors"
+              >
+                나중에 (조회 유지)
+              </button>
+              <button
+                onClick={handleSignIn}
+                className="bg-primary hover:bg-primary/90 text-on-primary px-4 py-2 rounded-lg text-label-md font-medium transition-colors"
+              >
+                다시 로그인
+              </button>
             </div>
           </div>
         </div>
