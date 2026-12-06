@@ -132,7 +132,8 @@
 - **자동 이벤트 바인딩**: 화면 활성화 시 15초 주기 및 `window.onfocus`, `window.ononline`, `window.onoffline` 이벤트에 자동 연동됩니다.
 
 ### ⚡ 2. 무한 스피너 폭파 및 0.1초 캐시 개방 (`QueryProvider` & `AuthProvider`)
-- React Query의 `retry` 옵션에서 오프라인 감지 시 즉시 재시도를 중단(`return false`)시켜, 스피너 대기 없이 0.1초 만에 로컬 IndexedDB 캐시 데이터를 열어줍니다.
+- React Query의 `networkMode: 'always'` 설정으로 오프라인 상태에서도 로컬 IndexedDB(`localforage`) 조회 쿼리가 일시정지(`paused`)되지 않고 즉시 데이터를 반환하도록 보장합니다.
+- `retry` 옵션에서 오프라인 감지 시 즉시 재시도를 중단(`return false`)시켜, 스피너 대기 없이 0.1초 만에 로컬 IndexedDB 캐시 데이터를 열어줍니다.
 - 온라인 복구 시 `refetchOnReconnect: true`, `refetchOnWindowFocus: true`로 드라이브 변경 사항을 자동 재동기화하며, NextAuth `SessionProvider`에 `session={!isOnline ? null : undefined}` 및 `refetchWhenOffline={false}`를 부여해 오프라인 부팅 시 세션 갱신 렉을 원천 봉쇄했습니다.
 
 ### 🔑 3. Google OAuth 세션 유지 및 만료 처리 고도화 (Session Persistence & Cache Preservation)
@@ -183,6 +184,9 @@ AUTH_SECRET="your-nextauth-random-secret-key"
 
 ## 7. 최근 주요 기능 및 UI/UX 수정 이력 (Changelog)
 
+- **오프라인 로컬 캐시 조회 보장 및 즐겨찾기 삭제 보호 (`QueryProvider`, `useDriveSync`, `FavoritesView`, `FolderSettingsCard`)**:
+  - `QueryProvider`에 `networkMode: 'always'`를 적용해 오프라인 상태에서도 로컬 IndexedDB(`localforage`) 조회 쿼리가 일시정지되지 않도록 수정하고, `isLoadingLastSync` 확인을 추가해 로딩 중 검색창 비활성화 오판정을 방지.
+  - 즐겨찾기 목록의 삭제(X) 버튼(모바일 가시성 개선) 및 메인 폴더 카드의 즐겨찾기 해제(★) 클릭 시 로컬 캐시 삭제 확인창(`confirm`)을 띄워 실수로 캐시가 지워지는 현상을 방지.
 - **Google OAuth 세션 만료 인앱 모달 도입 및 로컬 캐시 보호 고도화 (`fetchWithSessionRetry`, `Header`)**:
   - 401 수신 시 온라인 상태일 때만 `getSession()`을 1회 공유 호출(Single-Flight)하고, 치명적 만료(`RefreshAccessTokenError`) 시 `isFatalSessionError` 가드로 병렬 요청의 연쇄 갱신 호출을 차단.
   - 예고 없는 강제 로그아웃 대신 중복 방지 가드(`isHandlingExpiryRef`)가 적용된 **세션 만료 안내 인앱 모달(`isSessionExpiredOpen`)**을 띄워 **[나중에 (조회 유지)]** 또는 **[다시 로그인]**을 사용자가 선택할 수 있도록 개선 (오프라인 상태에서는 만료 검사 유보).

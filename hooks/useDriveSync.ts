@@ -172,7 +172,7 @@ export function useDriveSync(folderId?: string | null) {
   });
 
   // Query for last sync time
-  const { data: lastSyncTime } = useQuery({
+  const { data: lastSyncTime, isLoading: isLoadingLastSync } = useQuery({
     queryKey: [`lastSync_${folderId}`],
     queryFn: async () => {
       if (!folderId) return null;
@@ -187,6 +187,7 @@ export function useDriveSync(folderId?: string | null) {
     isSyncing,
     syncProgress,
     lastSyncTime,
+    isLoadingLastSync,
     sync: () => syncMutation.mutate(),
   };
 }

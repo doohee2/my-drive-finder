@@ -6,7 +6,7 @@ import { useSelectedFolder } from "@/hooks/useSelectedFolder";
 import { useFavorites } from "@/hooks/useFavorites";
 import { useDriveSync } from "@/hooks/useDriveSync";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import localforage from "localforage";
 
 function formatBytes(bytes: number) {
@@ -21,6 +21,7 @@ export function FolderSettingsCard() {
   const { toggleFavorite, isFavorite } = useFavorites();
   const { isOnline } = useNetworkStatus();
   const { isSyncing, syncProgress, lastSyncTime, sync } = useDriveSync(selectedFolder?.id);
+  const queryClient = useQueryClient();
 
   const { data: cacheSize } = useQuery({
     queryKey: [`cacheSize_${selectedFolder?.id}`],
@@ -108,7 +109,15 @@ export function FolderSettingsCard() {
                   </span>
                 </button>
                 <button
-                  onClick={() => toggleFavorite({ id: selectedFolder.id, name: selectedFolder.name, fullPath: selectedFolder.fullPath })}
+                  onClick={async () => {
+                    if (isFavorite(selectedFolder.id)) {
+                      if (!window.confirm(`'${selectedFolder.name}' 폴더의 즐겨찾기를 해제하시겠습니까?\n(해당 폴더의 로컬 캐시 데이터도 함께 삭제됩니다)`)) {
+                        return;
+                      }
+                    }
+                    await toggleFavorite({ id: selectedFolder.id, name: selectedFolder.name, fullPath: selectedFolder.fullPath });
+                    queryClient.invalidateQueries();
+                  }}
                   className="text-primary hover:text-primary-container p-1 rounded-full hover:bg-surface-variant/50 transition-colors flex items-center justify-center shrink-0"
                   title={isFavorite(selectedFolder.id) ? "즐겨찾기 해제" : "즐겨찾기 추가"}
                   aria-label={isFavorite(selectedFolder.id) ? "즐겨찾기 해제" : "즐겨찾기 추가"}

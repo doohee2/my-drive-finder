@@ -9,6 +9,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
+            networkMode: "always",
             retry: (failureCount) => {
               // 오프라인 상태 감지 시 즉시 재시도를 0(false)으로 차단해 초기 구동 대기 없이 0.1초 만에 캐시 개방
               if (typeof navigator !== "undefined" && !navigator.onLine) {

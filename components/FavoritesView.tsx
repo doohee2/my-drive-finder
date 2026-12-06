@@ -89,7 +89,7 @@ function FavoriteItem({
         </button>
         <button
           onClick={onRemove}
-          className="shrink-0 p-2 text-on-surface-variant hover:text-error hover:bg-error-container/30 rounded-full transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100"
+          className="shrink-0 p-2 text-on-surface-variant hover:text-error hover:bg-error-container/30 rounded-full transition-colors flex items-center justify-center opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
           title="즐겨찾기에서 제거"
         >
           <span className="material-symbols-outlined">close</span>
@@ -108,11 +108,14 @@ export function FavoritesView({ onSelectFolder }: FavoritesViewProps) {
     setSizes(prev => ({ ...prev, [id]: size }));
   }, []);
 
-  const handleRemove = async (id: string) => {
-    await removeFavorite(id);
+  const handleRemove = async (folder: { id: string; name: string }) => {
+    if (!window.confirm(`'${folder.name}' 폴더를 즐겨찾기에서 제거하시겠습니까?\n(해당 폴더의 로컬 캐시 데이터도 함께 삭제됩니다)`)) {
+      return;
+    }
+    await removeFavorite(folder.id);
     setSizes(prev => {
       const newSizes = { ...prev };
-      delete newSizes[id];
+      delete newSizes[folder.id];
       return newSizes;
     });
     queryClient.invalidateQueries();
@@ -160,7 +163,7 @@ export function FavoritesView({ onSelectFolder }: FavoritesViewProps) {
                   key={folder.id} 
                   folder={folder} 
                   onSelect={() => onSelectFolder(folder)} 
-                  onRemove={() => handleRemove(folder.id)} 
+                  onRemove={() => handleRemove(folder)} 
                   onSizeLoad={handleSizeLoad}
                 />
               ))}

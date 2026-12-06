@@ -1,3 +1,3 @@
 export const APP_CONFIG = {
-  lastModifiedText: "v2.6.11.25. by doohee2"
+  lastModifiedText: "v2.6.12.6 by doohee2"
 };

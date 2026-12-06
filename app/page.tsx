@@ -20,10 +20,10 @@ import { APP_CONFIG } from "@/lib/config";
 
 export default function Home() {
   const [selectedFolder, setSelectedFolder] = useSelectedFolder();
-  const { cachedData, lastSyncTime, isSyncing, syncProgress, sync } = useDriveSync(selectedFolder?.id);
+  const { cachedData, lastSyncTime, isLoadingLastSync, isSyncing, syncProgress, sync } = useDriveSync(selectedFolder?.id);
   const { isOnline } = useNetworkStatus();
 
-  const needsSync = Boolean(selectedFolder && !lastSyncTime);
+  const needsSync = Boolean(selectedFolder && !isLoadingLastSync && !lastSyncTime);
 
   const handleStartSync = () => {
     if (!isOnline) {
@@ -50,7 +50,7 @@ export default function Home() {
 
   const results = useSearch(cachedData, query, excludeQuery, excludeEnabled);
 
-  const handleSelectFavorite = (folder: { id: string; name: string }) => {
+  const handleSelectFavorite = (folder: { id: string; name: string; fullPath?: string }) => {
     setSelectedFolder(folder);
     setCurrentTab('search');
   };
