@@ -1,9 +1,12 @@
 "use client";
 
 import { useFavorites } from "@/hooks/useFavorites";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 
 interface FavoritesViewProps {
   onSelectFolder: (folder: { id: string; name: string; fullPath?: string }) => void;
+  onOpenManualUpload: () => void;
+  onOpenManualDownload: () => void;
 }
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,8 +102,13 @@ function FavoriteItem({
   );
 }
 
-export function FavoritesView({ onSelectFolder }: FavoritesViewProps) {
+export function FavoritesView({
+  onSelectFolder,
+  onOpenManualUpload,
+  onOpenManualDownload,
+}: FavoritesViewProps) {
   const { favorites, removeFavorite, isLoaded, clearAllCache } = useFavorites();
+  const { isOnline } = useNetworkStatus();
   const [sizes, setSizes] = useState<Record<string, number>>({});
   const queryClient = useQueryClient();
 
@@ -183,6 +191,39 @@ export function FavoritesView({ onSelectFolder }: FavoritesViewProps) {
             </div>
           </>
         )}
+      </div>
+
+      {/* Google Drive File Management Section */}
+      <div className="bg-surface-container-lowest rounded-xl p-6 shadow-sm border border-outline-variant/30">
+        <h2 className="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2 mb-2">
+          <span className="material-symbols-outlined text-primary">cloud_sync</span>
+          구글 드라이브 파일 관리
+        </h2>
+        <p className="text-body-sm text-on-surface-variant mb-5">
+          {isOnline
+            ? "구글 드라이브의 폴더를 탐색하여 파일을 수동으로 업로드하거나 다운로드할 수 있습니다."
+            : "오프라인 상태에서는 구글 드라이브 파일 업로드 및 다운로드 기능을 사용할 수 없습니다."}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            onClick={onOpenManualUpload}
+            disabled={!isOnline}
+            title={!isOnline ? "오프라인 상태에서는 업로드할 수 없습니다." : "구글 드라이브 폴더에 파일을 수동 업로드합니다"}
+            className="w-full flex items-center justify-center gap-2 bg-primary text-on-primary hover:bg-primary/90 px-5 py-3 rounded-lg text-label-md font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <span className="material-symbols-outlined text-[20px]">upload</span>
+            수동 업로드
+          </button>
+          <button
+            onClick={onOpenManualDownload}
+            disabled={!isOnline}
+            title={!isOnline ? "오프라인 상태에서는 다운로드할 수 없습니다." : "구글 드라이브 파일을 탐색하여 수동 다운로드합니다"}
+            className="w-full flex items-center justify-center gap-2 bg-surface-container-high hover:bg-surface-variant text-on-surface border border-outline-variant/50 px-5 py-3 rounded-lg text-label-md font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <span className="material-symbols-outlined text-[20px]">download</span>
+            수동 다운로드
+          </button>
+        </div>
       </div>
     </div>
   );

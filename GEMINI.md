@@ -89,13 +89,13 @@
 - `app/manifest.ts`: PWA 설치를 위한 Web App Manifest(`/manifest.webmanifest`) 정의 및 능동 네트워크 핑 엔드포인트 역할.
 - `app/globals.css`: Tailwind CSS v4 `@theme` 설정, 라이트/다크 모드용 Material Design 3 컬러 변수, Material Symbols 및 테이블 리사이저 스타일 정의.
 - `app/layout.tsx`: 루트 레이아웃. Viewport 줌 고정, PWA 메타데이터(`appleWebApp`), Google Search Console 소유권 확인(`verification.google`), `Inter`·`Plus Jakarta Sans` 웹폰트, Material Symbols(`display=block` + `preconnect`) 및 `QueryProvider > AuthProvider > ThemeProvider` 전역 Provider 결합.
-- `app/page.tsx`: 메인 클라이언트 엔트리 페이지. 검색(`search`)/즐겨찾기(`favorites`) 탭 전환, 검색어·제외어 상태 관리, 동기화 필요 여부(`needsSync`) 판정 및 원클릭 동기화 연동, Footer 이스터에그(`by doohee2`) 트리거, 숨겨진 파일 입력 및 탐색기·폴더선택·업로드 모달 오케스트레이션 담당.
+- `app/page.tsx`: 메인 클라이언트 엔트리 페이지. 검색(`search`)/즐겨찾기(`favorites`) 탭 전환, 검색어·제외어 상태 관리, 동기화 필요 여부(`needsSync`) 판정 및 원클릭 동기화 연동, 숨겨진 파일 입력 및 탐색기·폴더선택·업로드 모달 오케스트레이션 담당.
 - `app/sw.ts`: Serwist 서비스 워커 (`skipWaiting: true`, `clientsClaim: true`, `navigationPreload: false`). 커스텀 캐싱 전략, 폰트/외부 아바타 분리, PDF Range 요청 바이패스(`shouldBypass`) 및 오프라인 캐시 미스 방어용 `offlineFallbackPlugin`(`handlerDidError`) 포함.
 
 ### 📁 Backend API Routes (`app/api/*`)
 - `app/api/auth/[...nextauth]/route.ts`: NextAuth 인증 요청 중계 핸들러.
 - `app/api/drive/folders/route.ts`: 구글 드라이브 폴더 목록 조회 (`'me' in owners` 필터, `nextPageToken` 기반 최대 20페이지 페이지네이션, 최대 5단계 상위 경로 탐색(`depth < 5`)으로 전체 경로 평탄화 및 알파벳순 정렬, Google API 401 응답 전파).
-- `app/api/drive/explore/route.ts`: 특정 폴더(`folderId`, 기본값 `"root"`) 내부의 직계 자식 폴더/파일 목록 동적 조회 (`driveIdSchema` 정규식 Zod 검증, 401 응답 전파, 숨겨진 파일 탐색기 연동).
+- `app/api/drive/explore/route.ts`: 특정 폴더(`folderId`, 기본값 `"root"`) 내부의 직계 자식 폴더/파일 목록 동적 조회 (`driveIdSchema` 정규식 Zod 검증, 401 응답 전파, 드라이브 파일 탐색기 연동).
 - `app/api/drive/files/route.ts`: 선택 폴더 내의 `.xlsx`, `.xls`, `.csv` 및 구글 시트 파일 목록 메타데이터 조회 (`driveIdSchema` 정규식 Zod 검증, 401 응답 전파).
 - `app/api/drive/download/route.ts`: 구글 드라이브 원본/변환 파일(Google Sheets→`.xlsx`, Docs→`.docx`, Slides→`.pptx`)을 클라이언트로 스트리밍 프록시 중계 (`driveIdSchema` 검증, `ReadableStream` `cancel()` 시 업스트림 스트림 정리, 401 응답 전파, `Content-Disposition` 네이티브 다운로드 지원 포함).
 - `app/api/drive/upload/route.ts`: 서버 프록시 방식의 파일 업로드 중계 처리 (`driveIdSchema` Zod 검증, `maxDuration = 60`, Google Drive Resumable Upload 2단계 세션 초기화 및 `PUT` 전송, 401 응답 전파).
@@ -108,7 +108,7 @@
 - `hooks/useSelectedFolder.ts`: 현재 선택된 동기화 대상 폴더의 상태 및 `localStorage` 동기화 훅 (`selectedFolderChanged` 커스텀 이벤트로 동일 탭 컴포넌트 간 상태 반영).
 - `lib/driveApi.ts`: Google Drive ID 정규식 Zod 스키마(`driveIdSchema`, `/^[a-zA-Z0-9_-]+$/`) 및 Google API 401 에러 판별 헬퍼(`isGoogleUnauthorizedError`) 모듈.
 - `lib/fetchWithSessionRetry.ts`: 401 Unauthorized 수신 시 온라인 상태에서만 `getSession()`을 Single-Flight(`refreshPromise`)로 1회 공유 호출해 세션을 갱신하고 투명하게 자동 재시도하는 공용 Fetch 래퍼 (Direct Google API 호출 시 `Authorization` 헤더 자동 교체, 치명적 만료 시 `isFatalSessionError` 가드 및 `session-expired` 이벤트 발행).
-- `lib/config.ts`: 전역 애플리케이션 메타데이터 및 하단 버전/이스터에그 트리거 텍스트(`APP_CONFIG.lastModifiedText`) 상수 관리.
+- `lib/config.ts`: 전역 애플리케이션 메타데이터 및 하단 버전 표기(`APP_CONFIG.lastModifiedText`) 상수 관리.
 
 ### 📁 Frontend Providers & Components (`components/*`)
 - `components/AuthProvider.tsx`: NextAuth `SessionProvider` 래퍼. 오프라인 부팅 시 불필요한 `/api/auth/session` 호출 차단(`session={!isOnline ? null : undefined}`) 및 `refetchInterval={0}`, `refetchOnWindowFocus={false}`, `refetchWhenOffline={false}` 적용.
@@ -120,10 +120,10 @@
 - `components/SearchBar.tsx`: 검색어 입력, 제외 단어 토글 및 조건부 제외어 입력창, 동기화 기록 부재 시 입력 비활성화(`readOnly`) 및 원클릭 동기화 시작 트리거 연동.
 - `components/SearchResults.tsx`: 검색 결과 파일/시트별 아코디언 그룹화(결과 0건 시 미렌더링), 마우스 및 모바일 터치 드래그 컬럼 리사이징 그리드, 키워드 하이라이팅(`HighlightedText`), 필터링 결과 `.xlsx` 내보내기(`handleExport`).
 - `components/EmptyState.tsx`: 검색어 입력 전 노출되는 안내 뷰.
-- `components/FavoritesView.tsx`: 즐겨찾기 폴더 목록, 개별 폴더 캐시 용량 및 마지막 동기화 시간 표시, 즐겨찾기 제거 확인창, 전체 캐시 합계 표시 및 일괄 초기화.
+- `components/FavoritesView.tsx`: 즐겨찾기 폴더 목록, 개별 폴더 캐시 용량 및 마지막 동기화 시간 표시, 즐겨찾기 제거 확인창, 전체 캐시 합계 표시 및 일괄 초기화, 하단 **구글 드라이브 파일 관리** 영역(수동 업로드/수동 다운로드 버튼, 오프라인 시 자동 비활성화).
 - `components/FolderPickerModal.tsx`: Breadcrumbs 전체 경로 표시 및 현재/중간 경로 즉시 선택('선택' 버튼)을 지원하는 폴더 선택 모달.
-- `components/FileExplorerModal.tsx`: 숨겨진 드라이브 파일 탐색기 및 3단계 다운로드(일반 Proxy / 브라우저 네이티브 / Google API 다이렉트 — Sheets·Docs·Slides `/export` 자동 분기 포함), 실시간 진행률 게이지 및 `AbortController` 취소 지원 모달.
-- `components/FileUploadModal.tsx`: 숨겨진 파일 업로더. Vercel 4.5MB 프록시 제한 가드, 프록시 업로드 및 Google API Resumable 다이렉트 업로드, `XMLHttpRequest` 실시간 진행률 게이지 및 `AbortController` 취소 지원.
+- `components/FileExplorerModal.tsx`: 구글 드라이브 파일 탐색기 및 3단계 다운로드(일반 Proxy / 브라우저 네이티브 / Google API 다이렉트 — Sheets·Docs·Slides `/export` 자동 분기 포함), 실시간 진행률 게이지 및 `AbortController` 취소 지원 모달.
+- `components/FileUploadModal.tsx`: 구글 드라이브 파일 업로더. Vercel 4.5MB 프록시 제한 가드, 프록시 업로드 및 Google API Resumable 다이렉트 업로드, `XMLHttpRequest` 실시간 진행률 게이지 및 `AbortController` 취소 지원.
 
 ---
 
@@ -164,13 +164,13 @@
 - **Phase 3 (수동 캐시 초기화 및 오프라인 캐시 보호)**: 세션 만료나 로그아웃 시에는 사용자의 즐겨찾기와 로컬 검색 캐시를 안전하게 보호하며, 사용자가 직접 데이터를 파기하고자 할 때는 즐겨찾기 탭의 '전체 캐시 초기화'(`clearAllCache`) 및 앱 안내 모달의 '서비스 워커 캐시 초기화'(`handleForceUpdate`)를 통해 명시적으로 삭제할 수 있도록 분리했습니다.
 - **Phase 4 (6대 HTTP 보안 헤더)**: `next.config.ts`를 통해 CSP(구글 폰트/아바타/API 도메인 허용망 포함), HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy를 전역 적용했습니다.
 
-### 🎁 6. 숨겨진 고급 기능 (이스터에그 탐색기 & 멀티 모드 다운로더/업로더)
-- **이스터에그 트리거 (`by doohee2`)**: 화면 하단 Footer의 `"by doohee2"` 문구를 클릭하면 현재 활성화된 탭에 따라 숨겨진 고급 도구가 실행됩니다 (오프라인 시 자동 차단).
-  - **검색 탭 활성 시 → 드라이브 파일 탐색기 (`FileExplorerModal`) 오픈**: 모바일 메모리 한계와 Vercel 서버 트래픽 제약을 극복하기 위해 3가지 다운로드 모드를 제공합니다:
+### 📂 6. 구글 드라이브 파일 관리 (멀티 모드 수동 다운로더/업로더)
+- **즐겨찾기 탭 하단 공식 UI (`FavoritesView`)**: 즐겨찾기 페이지 하단의 **구글 드라이브 파일 관리** 영역에서 **수동 업로드** 및 **수동 다운로드** 버튼을 제공합니다 (오프라인 시 자동 비활성화 및 안내 문구 표출).
+  - **수동 다운로드 → 드라이브 파일 탐색기 (`FileExplorerModal`) 오픈**: 모바일 메모리 한계와 Vercel 서버 트래픽 제약을 극복하기 위해 3가지 다운로드 모드를 제공합니다:
     1. *일반 다운로드 (Proxy)*: 서버 경유 ReadableStream 다운로드 (실시간 진행률 게이지 및 취소 지원).
     2. *브라우저 다운로드 (Proxy, 백그라운드)*: `Content-Disposition` 헤더를 통해 브라우저 네이티브 다운로드 매니저로 위임 (대용량 파일 모바일 안정성 확보).
     3. *다이렉트 다운로드 (Google API)*: 클라이언트에서 OAuth Access Token으로 Google Drive API를 직접 호출하여 고속 다운로드 (Google Sheets→`.xlsx`, Docs→`.docx`, Slides→`.pptx` `/export` 자동 변환 지원).
-  - **즐겨찾기 탭 활성 시 → 드라이브 파일 업로더 (`FileUploadModal`) 오픈**: 대상 폴더를 선택한 뒤 로컬 파일을 프록시 방식(Vercel 4.5MB 페이로드 제한 가드 적용) 또는 Google API Resumable 다이렉트 방식으로 실시간 진행률(`XMLHttpRequest`) 및 취소(`AbortController`)와 함께 업로드합니다.
+  - **수동 업로드 → 폴더 선택 후 파일 업로더 (`FileUploadModal`) 오픈**: 대상 폴더와 로컬 파일을 선택한 뒤 프록시 방식(Vercel 4.5MB 페이로드 제한 가드 적용) 또는 Google API Resumable 다이렉트 방식으로 실시간 진행률(`XMLHttpRequest`) 및 취소(`AbortController`)와 함께 업로드합니다.
 
 ---
 
@@ -192,6 +192,10 @@ AUTH_SECRET="your-nextauth-random-secret-key"
 
 ## 7. 최근 주요 기능 및 UI/UX 수정 이력 (Changelog)
 
+- **구글 드라이브 파일 관리 UI 공식화 및 버전 업데이트 (`v2.6.12.30`, `FavoritesView`, `page.tsx`, `lib/config.ts`)**:
+  - Footer의 `by doohee2` 숨겨진 클릭 링크(이스터에그)를 제거하고 일반 버전 텍스트로 전환.
+  - 즐겨찾기 페이지 하단에 **구글 드라이브 파일 관리** 영역을 신설하여 **수동 업로드** 및 **수동 다운로드** 버튼을 제공(오프라인 시 자동 비활성화).
+  - 앱 버전을 `v2.6.12.30`으로 업데이트.
 - **전반적 안정성·보안·성능 개선 및 Antigravity 클라우드 환경 구성 (`.agents/environment.json`, `lib/driveApi.ts`, `app/api/drive/*`, `hooks/*`, `Header`, `FileExplorerModal`, `layout`, `page`, `package.json`, `GEMINI.md`)**:
   - 클라우드 원격 세션 부팅 시 자동으로 의존성을 설치하도록 `.agents/environment.json`(`{"install": "npm ci"}`) 추가 및 `GEMINI.md` 현행화.
   - Drive API 파라미터 정규식 검증(`driveIdSchema`), 401 응답 전파(`isGoogleUnauthorizedError`), 폴더 목록 페이지네이션(`nextPageToken`), 다운로드 스트림 `cancel()` 정리 적용.

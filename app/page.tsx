@@ -71,16 +71,20 @@ export default function Home() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleEasterEggClick = () => {
+  const handleOpenManualUpload = () => {
     if (!isOnline) {
-      alert("오프라인 상태에서는 드라이브 파일 탐색 및 업로드 기능을 사용할 수 없습니다.");
+      alert("오프라인 상태에서는 드라이브 파일 업로드 기능을 사용할 수 없습니다.");
       return;
     }
-    if (currentTab === 'search') {
-      setIsFileExplorerOpen(true);
-    } else {
-      setIsUploadFolderPickerOpen(true);
+    setIsUploadFolderPickerOpen(true);
+  };
+
+  const handleOpenManualDownload = () => {
+    if (!isOnline) {
+      alert("오프라인 상태에서는 드라이브 파일 다운로드 기능을 사용할 수 없습니다.");
+      return;
     }
+    setIsFileExplorerOpen(true);
   };
 
   return (
@@ -112,31 +116,17 @@ export default function Home() {
                 )}
               </div>
             ) : (
-              <FavoritesView onSelectFolder={handleSelectFavorite} />
+              <FavoritesView
+                onSelectFolder={handleSelectFavorite}
+                onOpenManualUpload={handleOpenManualUpload}
+                onOpenManualDownload={handleOpenManualDownload}
+              />
             )}
           </div>
 
           {/* Footer Information */}
           <div className="text-center text-[12px] text-on-surface-variant/70 pt-8 pb-4 mt-auto">
-            {APP_CONFIG.lastModifiedText.includes("by doohee2") ? (
-              <>
-                {APP_CONFIG.lastModifiedText.split("by doohee2")[0]}
-                <span 
-                  onClick={handleEasterEggClick} 
-                  className="cursor-default hover:text-on-surface-variant"
-                >
-                  by doohee2
-                </span>
-                {APP_CONFIG.lastModifiedText.split("by doohee2")[1]}
-              </>
-            ) : (
-              <span 
-                onClick={handleEasterEggClick} 
-                className="cursor-default hover:text-on-surface-variant"
-              >
-                {APP_CONFIG.lastModifiedText}
-              </span>
-            )}
+            {APP_CONFIG.lastModifiedText}
           </div>
         </main>
       </div>
