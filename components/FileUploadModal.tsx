@@ -75,11 +75,12 @@ export function FileUploadModal({ isOpen, onClose, file, targetFolder }: FileUpl
       });
       
       setUploadingMode('completed');
-    } catch (err: any) {
-      if (err.message === 'AbortError' || err.name === 'AbortError') {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (error.message === 'AbortError' || error.name === 'AbortError') {
         // 취소된 경우 조용히 처리하거나 알림 후 리셋
       } else {
-        alert("오류: " + err.message);
+        alert("오류: " + error.message);
       }
       setUploadingMode(null);
       setUploadProgress(0);
@@ -152,11 +153,12 @@ export function FileUploadModal({ isOpen, onClose, file, targetFolder }: FileUpl
       });
       
       setUploadingMode('completed');
-    } catch (err: any) {
-      if (err.message === 'AbortError' || err.name === 'AbortError') {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (error.message === 'AbortError' || error.name === 'AbortError') {
         // 취소된 경우 조용히 리셋
       } else {
-        alert("오류: " + err.message);
+        alert("오류: " + error.message);
       }
       setUploadingMode(null);
       setUploadProgress(0);

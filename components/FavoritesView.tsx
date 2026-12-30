@@ -38,7 +38,7 @@ function FavoriteItem({
       let size = await localforage.getItem<number>(`cacheSize_${folder.id}`);
       if (size === null) {
         // Fallback calculation for old data
-        const data = await localforage.getItem<any[]>(`driveData_${folder.id}`);
+        const data = await localforage.getItem<unknown[]>(`driveData_${folder.id}`);
         size = data ? new Blob([JSON.stringify(data)]).size : 0;
         await localforage.setItem(`cacheSize_${folder.id}`, size);
       }

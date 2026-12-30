@@ -1,7 +1,8 @@
+import type { Session } from "next-auth";
 import { getSession } from "next-auth/react";
 
 let isFatalSessionError = false;
-let refreshPromise: Promise<any> | null = null;
+let refreshPromise: Promise<Session | null> | null = null;
 
 /**
  * 재로그인 시 치명적 세션 에러 플래그를 초기화합니다.
@@ -56,8 +57,8 @@ export async function fetchWithSessionRetry(input: RequestInfo | URL, init?: Req
       let retryInit = init;
       if (init?.headers) {
         const headers = new Headers(init.headers);
-        if (headers.has("Authorization") && (newSession as any).accessToken) {
-          headers.set("Authorization", `Bearer ${(newSession as any).accessToken}`);
+        if (headers.has("Authorization") && newSession.accessToken) {
+          headers.set("Authorization", `Bearer ${newSession.accessToken}`);
           retryInit = { ...init, headers };
         }
       }

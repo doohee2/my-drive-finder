@@ -29,7 +29,7 @@ export function FolderSettingsCard() {
       if (!selectedFolder?.id) return 0;
       let size = await localforage.getItem<number>(`cacheSize_${selectedFolder.id}`);
       if (size === null) {
-        const data = await localforage.getItem<any[]>(`driveData_${selectedFolder.id}`);
+        const data = await localforage.getItem<unknown[]>(`driveData_${selectedFolder.id}`);
         size = data ? new Blob([JSON.stringify(data)]).size : 0;
         await localforage.setItem(`cacheSize_${selectedFolder.id}`, size);
       }

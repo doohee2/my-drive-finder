@@ -43,13 +43,13 @@ export function useFavorites() {
   };
 
   const clearAllCache = async () => {
-    // 모든 즐겨찾기 폴더의 캐시 데이터 삭제 (즐겨찾기 목록은 유지)
-    for (const folder of favorites) {
-      await localforage.removeItem(`driveData_${folder.id}`);
-      await localforage.removeItem(`driveMetadata_${folder.id}`);
-      await localforage.removeItem(`lastSync_${folder.id}`);
-      await localforage.removeItem(`cacheSize_${folder.id}`);
-    }
+    // 즐겨찾기 목록(driveFavorites)은 유지하고, 비즐겨찾기 폴더를 포함한 모든 로컬 캐시 키 삭제
+    const allKeys = await localforage.keys();
+    const cachePrefixes = ["driveData_", "driveMetadata_", "lastSync_", "cacheSize_"];
+    const keysToRemove = allKeys.filter((key) =>
+      cachePrefixes.some((prefix) => key.startsWith(prefix))
+    );
+    await Promise.all(keysToRemove.map((key) => localforage.removeItem(key)));
   };
 
   const isFavorite = (folderId: string) => {

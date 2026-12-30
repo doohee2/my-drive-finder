@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { google } from "googleapis";
 import { z } from "zod";
+import { driveIdSchema, isGoogleUnauthorizedError } from "@/lib/driveApi";
 
 const ExploreQuerySchema = z.object({
-  folderId: z.string().min(1).default("root"),
+  folderId: driveIdSchema.default("root"),
 });
 
 export async function GET(request: Request) {
@@ -46,8 +47,11 @@ export async function GET(request: Request) {
     const files = items.filter(item => item.mimeType !== 'application/vnd.google-apps.folder');
 
     return NextResponse.json({ folders, files });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching drive explore:", error);
+    if (isGoogleUnauthorizedError(error)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.json(
       { error: "요청을 처리할 수 없습니다." },
       { status: 500 }

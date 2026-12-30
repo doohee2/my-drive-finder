@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { google } from "googleapis";
 import { z } from "zod";
+import { driveIdSchema, isGoogleUnauthorizedError } from "@/lib/driveApi";
 
 const DownloadQuerySchema = z.object({
-  fileId: z.string().min(1),
+  fileId: driveIdSchema,
   mimeType: z.string().min(1),
   filename: z.string().optional(),
 });
@@ -74,18 +75,42 @@ export async function GET(request: Request) {
       headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
     }
 
+    let isClosed = false;
     const webStream = new ReadableStream({
       start(controller) {
-        stream.on('data', (chunk: Buffer) => controller.enqueue(chunk));
-        stream.on('end', () => controller.close());
-        stream.on('error', (err: Error) => controller.error(err));
-      }
+        stream.on('data', (chunk: Buffer) => {
+          if (!isClosed) {
+            controller.enqueue(chunk);
+          }
+        });
+        stream.on('end', () => {
+          if (!isClosed) {
+            isClosed = true;
+            controller.close();
+          }
+        });
+        stream.on('error', (err: Error) => {
+          if (!isClosed) {
+            isClosed = true;
+            controller.error(err);
+          }
+        });
+      },
+      cancel() {
+        isClosed = true;
+        if (typeof stream.destroy === 'function') {
+          stream.destroy();
+        }
+      },
     });
 
     return new Response(webStream, { headers });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error downloading file:", error);
+    if (isGoogleUnauthorizedError(error)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.json(
       { error: "요청을 처리할 수 없습니다." },
       { status: 500 }
