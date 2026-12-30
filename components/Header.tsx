@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSession, signIn, signOut } from "next-auth/react";
 import { useSelectedFolder } from "@/hooks/useSelectedFolder";
 import { useDriveSync } from "@/hooks/useDriveSync";
@@ -9,10 +9,13 @@ import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { APP_CONFIG } from "@/lib/config";
 import { resetFatalSessionError } from "@/lib/fetchWithSessionRetry";
 
+const emptySubscribe = () => () => {};
+
 export function Header() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const { data: session } = useSession();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isSessionExpiredOpen, setIsSessionExpiredOpen] = useState(false);
   const isHandlingExpiryRef = useRef(false);
@@ -21,9 +24,9 @@ export function Header() {
   const { isSyncing, syncProgress, lastSyncTime, sync } = useDriveSync(selectedFolder?.id);
   const { isOnline } = useNetworkStatus();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const isDark = mounted && resolvedTheme === "dark";
+  const avatarUrl = session?.user?.image;
+  const showAvatarImage = Boolean(avatarUrl && failedAvatarUrl !== avatarUrl);
 
   // 오프라인 상태에서는 세션 만료 검사를 일절 유보하고, 온라인 상태에서 치명적 토큰 만료 시 단 1회만 인앱 모달 노출
   useEffect(() => {
@@ -57,7 +60,7 @@ export function Header() {
   }, [isOnline]);
 
   const toggleTheme = () => {
-    setTheme(theme === "dark" ? "light" : "dark");
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
   };
 
   const handleForceUpdate = async () => {
@@ -108,14 +111,14 @@ export function Header() {
             title="앱 안내 열기"
           >
             <img
-              src={mounted && theme === "dark" ? "/icon-192x192-dark.png" : "/icon-192x192.png"}
+              src={isDark ? "/icon-192x192-dark.png" : "/icon-192x192.png"}
               alt="Drive Finder Logo"
               className="w-8 h-8 rounded-lg"
             />
             <div className="flex items-center">
               <svg viewBox="0 0 250 60" className="h-[26px] sm:h-[32px] w-auto ml-1" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ fontFamily: 'var(--font-plus-jakarta-sans), sans-serif' }}>
-                <text x="0" y="45" fontWeight="800" fontSize="42" letterSpacing="-0.02em" fill={mounted && theme === 'dark' ? '#ffffff' : '#0058bd'} className="transition-colors duration-300">Drive</text>
-                <text x="110" y="45" fontWeight="700" fontSize="42" letterSpacing="-0.02em" fill={mounted && theme === 'dark' ? '#ffffff' : '#191b22'} className="transition-colors duration-300">Finder</text>
+                <text x="0" y="45" fontWeight="800" fontSize="42" letterSpacing="-0.02em" fill={isDark ? '#ffffff' : '#0058bd'} className="transition-colors duration-300">Drive</text>
+                <text x="110" y="45" fontWeight="700" fontSize="42" letterSpacing="-0.02em" fill={isDark ? '#ffffff' : '#191b22'} className="transition-colors duration-300">Finder</text>
               </svg>
             </div>
           </button>
@@ -153,7 +156,7 @@ export function Header() {
             >
               {mounted ? (
                 <span className="material-symbols-outlined">
-                  {theme === "dark" ? "light_mode" : "dark_mode"}
+                  {isDark ? "light_mode" : "dark_mode"}
                 </span>
               ) : (
                 <span className="material-symbols-outlined">dark_mode</span>
@@ -178,11 +181,16 @@ export function Header() {
                 className="text-on-surface-variant hover:bg-surface-variant/50 p-1.5 rounded-full transition-colors flex items-center justify-center overflow-hidden ml-1 disabled:opacity-30 disabled:cursor-not-allowed"
                 title={!isOnline ? "오프라인 상태에서는 로그아웃할 수 없습니다" : "로그아웃"}
               >
-                <img
-                  alt="User profile"
-                  className="w-7 h-7 rounded-full object-cover"
-                  src={session.user?.image || "https://lh3.googleusercontent.com/aida-public/AB6AXuDqKLuYp2yN9FVaUYYxOoMvjYUCPygVIfzv0nINbGRqEt6HpS27nlmd1HyL3PWm_n47Jh-xxURjXrg_woQenFkJEGc11NP6zLsTL9pfWL3qXkVNaRp6Q2-3xWMGANqa0udiGtEWaRoVFJzrlc9zjrYKVzDTaQ-OFLxVIm8_Wc0fCBjU7F8NlJbXDuYjYPOtVJTEqQ37SY2dfXnJMASWoVq-7U7VXeksJtM75FvPKbb9lBSODrSEqS2G"}
-                />
+                {showAvatarImage && avatarUrl ? (
+                  <img
+                    alt="User profile"
+                    className="w-7 h-7 rounded-full object-cover"
+                    src={avatarUrl}
+                    onError={() => setFailedAvatarUrl(avatarUrl)}
+                  />
+                ) : (
+                  <span className="material-symbols-outlined text-[24px]">account_circle</span>
+                )}
               </button>
             ) : (
               <button
@@ -205,13 +213,13 @@ export function Header() {
             <div className="flex justify-between items-start mb-4">
               <div className="flex items-center gap-2">
                 <img
-                  src={mounted && theme === "dark" ? "/icon-192x192-dark.png" : "/icon-192x192.png"}
+                  src={isDark ? "/icon-192x192-dark.png" : "/icon-192x192.png"}
                   alt="Drive Finder Logo"
                   className="w-7 h-7 rounded-lg"
                 />
                 <svg viewBox="0 0 250 60" className="h-[24px] sm:h-[26px] w-auto ml-0.5" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ fontFamily: 'var(--font-plus-jakarta-sans), sans-serif' }}>
-                  <text x="0" y="45" fontWeight="800" fontSize="42" letterSpacing="-0.02em" fill={mounted && theme === 'dark' ? '#ffffff' : '#0058bd'} className="transition-colors duration-300">Drive</text>
-                  <text x="110" y="45" fontWeight="700" fontSize="42" letterSpacing="-0.02em" fill={mounted && theme === 'dark' ? '#ffffff' : '#191b22'} className="transition-colors duration-300">Finder</text>
+                  <text x="0" y="45" fontWeight="800" fontSize="42" letterSpacing="-0.02em" fill={isDark ? '#ffffff' : '#0058bd'} className="transition-colors duration-300">Drive</text>
+                  <text x="110" y="45" fontWeight="700" fontSize="42" letterSpacing="-0.02em" fill={isDark ? '#ffffff' : '#191b22'} className="transition-colors duration-300">Finder</text>
                 </svg>
               </div>
               <button onClick={() => setIsInfoOpen(false)} className="text-on-surface-variant hover:text-on-surface">

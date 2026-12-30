@@ -19,7 +19,6 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "드라이브 검색",
   description: "Fast local cache and search for Google Drive spreadsheets",
-  manifest: "/manifest.json",
   verification: {
     google: "WdxZQ1sGoma51XTaHhrfapOp64txalt2SBACCB7GOCY",
   },
@@ -36,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="ko" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

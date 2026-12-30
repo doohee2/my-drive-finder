@@ -50,7 +50,7 @@ export function SearchResults({ results, query, lastSyncTime }: SearchResultsPro
 
     // 검색용 내부 메타데이터 필드(_id, _fileId 등) 제외
     const cleanRows = rows.map(row => {
-      const cleanRow: any = {};
+      const cleanRow: Record<string, unknown> = {};
       for (const key of Object.keys(row)) {
         if (!key.startsWith('_')) {
           cleanRow[key] = row[key];

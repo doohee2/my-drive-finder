@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { z } from "zod";
+import { driveIdSchema } from "@/lib/driveApi";
 
 const UploadSchema = z.object({
-  folderId: z.string().min(1),
+  folderId: driveIdSchema,
   fileName: z.string().min(1),
   fileSize: z.number().positive(),
 });
@@ -51,8 +52,12 @@ export async function POST(request: Request) {
       body: JSON.stringify(metadata)
     });
 
+    if (initRes.status === 401) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     if (!initRes.ok) {
-      const errorData = await initRes.json();
+      const errorData = await initRes.json().catch(() => ({}));
       throw new Error(errorData.error?.message || "Failed to initialize upload");
     }
 
@@ -71,15 +76,19 @@ export async function POST(request: Request) {
       body: fileBuffer
     });
 
+    if (uploadRes.status === 401) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     if (!uploadRes.ok) {
-      const errorData = await uploadRes.json();
+      const errorData = await uploadRes.json().catch(() => ({}));
       throw new Error(errorData.error?.message || "Failed to upload file");
     }
 
     const uploadedFileData = await uploadRes.json();
 
     return NextResponse.json({ success: true, file: uploadedFileData });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Upload proxy error:", error);
     return NextResponse.json({ error: "요청을 처리할 수 없습니다." }, { status: 500 });
   }

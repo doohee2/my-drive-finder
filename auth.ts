@@ -68,10 +68,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // Fall back to old refresh token
           refreshToken: tokens.refresh_token ?? token.refreshToken,
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error("Error refreshing access token", error)
         // 치명적 실패(invalid_grant 등)와 일시적 실패(네트워크 오류 등) 구분
-        if (error?.error === "invalid_grant" || error?.error === "invalid_client" || error?.error === "invalid_request") {
+        const errorCode =
+          typeof error === "object" && error !== null && "error" in error
+            ? (error as { error?: unknown }).error
+            : undefined
+        if (errorCode === "invalid_grant" || errorCode === "invalid_client" || errorCode === "invalid_request") {
           return { ...token, error: "RefreshAccessTokenError" }
         }
         // 일시적 오류(네트워크 끊김, 타임아웃 등) 시 기존 토큰 유지 (다음 요청 시 재시도)

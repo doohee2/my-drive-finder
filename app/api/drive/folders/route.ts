@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { google } from "googleapis";
+import { google, drive_v3 } from "googleapis";
+import { isGoogleUnauthorizedError } from "@/lib/driveApi";
+
+const MAX_FOLDER_PAGES = 20;
 
 export async function GET() {
   const session = await auth();
@@ -15,16 +18,27 @@ export async function GET() {
 
     const drive = google.drive({ version: "v3", auth: oauth2Client });
 
-    // Fetch only folders owned by the user (exclude shared folders)
-    const response = await drive.files.list({
-      q: "mimeType='application/vnd.google-apps.folder' and trashed=false and 'me' in owners",
-      fields: "nextPageToken, files(id, name, parents)",
-      orderBy: "name",
-      pageSize: 1000,
-    });
+    // Fetch all folders owned by the user (exclude shared folders) with pagination
+    const folders: drive_v3.Schema$File[] = [];
+    let pageToken: string | undefined;
+    let pageCount = 0;
 
-    const folders = response.data.files || [];
-    
+    do {
+      const response = await drive.files.list({
+        q: "mimeType='application/vnd.google-apps.folder' and trashed=false and 'me' in owners",
+        fields: "nextPageToken, files(id, name, parents)",
+        orderBy: "name",
+        pageSize: 1000,
+        pageToken,
+      });
+
+      if (response.data.files) {
+        folders.push(...response.data.files);
+      }
+      pageToken = response.data.nextPageToken ?? undefined;
+      pageCount++;
+    } while (pageToken && pageCount < MAX_FOLDER_PAGES);
+
     // Build a map for quick lookup
     const folderMap = new Map(folders.map(f => [f.id, f]));
 
@@ -60,8 +74,11 @@ export async function GET() {
     foldersWithPaths.sort((a, b) => a.path.localeCompare(b.path));
 
     return NextResponse.json({ folders: foldersWithPaths });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching drive folders:", error);
+    if (isGoogleUnauthorizedError(error)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.json(
       { error: "요청을 처리할 수 없습니다." },
       { status: 500 }

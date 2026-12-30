@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 export interface Folder {
   id: string;
@@ -6,35 +6,60 @@ export interface Folder {
   fullPath?: string;
 }
 
+let cachedRaw: string | null | undefined = undefined;
+let cachedFolder: Folder | null = null;
+
+function getSelectedFolderSnapshot(): Folder | null {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem("selectedFolder");
+  if (raw === cachedRaw) return cachedFolder;
+  cachedRaw = raw;
+  if (!raw) {
+    cachedFolder = null;
+    return null;
+  }
+  try {
+    cachedFolder = JSON.parse(raw) as Folder;
+  } catch {
+    cachedFolder = null;
+  }
+  return cachedFolder;
+}
+
+function getServerSnapshot(): Folder | null {
+  return null;
+}
+
+function subscribeSelectedFolder(listener: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const handleChange = () => listener();
+  window.addEventListener("selectedFolderChanged", handleChange);
+  window.addEventListener("storage", handleChange);
+  return () => {
+    window.removeEventListener("selectedFolderChanged", handleChange);
+    window.removeEventListener("storage", handleChange);
+  };
+}
+
 export function useSelectedFolder() {
-  const [folder, setFolder] = useState<Folder | null>(null);
+  const folder = useSyncExternalStore(
+    subscribeSelectedFolder,
+    getSelectedFolderSnapshot,
+    getServerSnapshot
+  );
 
-  useEffect(() => {
-    const saved = localStorage.getItem("selectedFolder");
-    if (saved) {
-      try {
-        setFolder(JSON.parse(saved));
-      } catch (e) {}
-    }
-  }, []);
-
-  const setAndSaveFolder = (newFolder: Folder | null) => {
-    setFolder(newFolder);
+  const setAndSaveFolder = useCallback((newFolder: Folder | null) => {
     if (newFolder) {
-      localStorage.setItem("selectedFolder", JSON.stringify(newFolder));
+      const serialized = JSON.stringify(newFolder);
+      localStorage.setItem("selectedFolder", serialized);
+      cachedRaw = serialized;
+      cachedFolder = newFolder;
     } else {
       localStorage.removeItem("selectedFolder");
+      cachedRaw = null;
+      cachedFolder = null;
     }
     window.dispatchEvent(new Event("selectedFolderChanged"));
-  };
-
-  useEffect(() => {
-    const handleStorage = () => {
-      const saved = localStorage.getItem("selectedFolder");
-      setFolder(saved ? JSON.parse(saved) : null);
-    };
-    window.addEventListener("selectedFolderChanged", handleStorage);
-    return () => window.removeEventListener("selectedFolderChanged", handleStorage);
   }, []);
 
   return [folder, setAndSaveFolder] as const;

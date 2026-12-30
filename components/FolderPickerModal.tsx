@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { fetchWithSessionRetry } from "@/lib/fetchWithSessionRetry";
 
@@ -27,10 +27,35 @@ export function FolderPickerModal({ isOpen, onClose, onSelectFolder }: FolderPic
   // Navigation state
   const [pathStack, setPathStack] = useState<{id: string, name: string}[]>([{ id: 'root', name: '내 드라이브' }]);
 
+  const fetchFolders = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setPathStack([{ id: 'root', name: '내 드라이브' }]);
+    try {
+      const res = await fetchWithSessionRetry("/api/drive/folders");
+      if (!res.ok) {
+        throw new Error("Failed to fetch folders");
+      }
+      const data = await res.json();
+      // Sort alphabetically by name within the same level
+      const sortedFolders = (data.folders || []).sort((a: Folder, b: Folder) => a.name.localeCompare(b.name));
+      setFolders(sortedFolders);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "An error occurred");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    let cancelled = false;
+
     if (isOpen && session) {
-      fetchFolders();
-      setPathStack([{ id: 'root', name: '내 드라이브' }]); // reset on open
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          void fetchFolders();
+        }
+      });
     }
     
     // Lock body scroll when modal is open
@@ -41,28 +66,10 @@ export function FolderPickerModal({ isOpen, onClose, onSelectFolder }: FolderPic
     }
     
     return () => {
+      cancelled = true;
       document.body.style.overflow = '';
     };
-  }, [isOpen, session]);
-
-  const fetchFolders = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetchWithSessionRetry("/api/drive/folders");
-      if (!res.ok) {
-        throw new Error("Failed to fetch folders");
-      }
-      const data = await res.json();
-      // Sort alphabetically by name within the same level
-      const sortedFolders = (data.folders || []).sort((a: Folder, b: Folder) => a.name.localeCompare(b.name));
-      setFolders(sortedFolders);
-    } catch (err: any) {
-      setError(err.message || "An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [isOpen, session, fetchFolders]);
 
   const currentParentId = pathStack[pathStack.length - 1].id;
   const currentLevelFolders = folders.filter(f => f.parentId === currentParentId);
@@ -156,7 +163,7 @@ export function FolderPickerModal({ isOpen, onClose, onSelectFolder }: FolderPic
                   }}
                   className="mt-4 px-4 py-2 bg-primary text-on-primary rounded-lg text-label-md font-medium hover:bg-primary/90 transition-colors"
                 >
-                  현재 위치('{pathStack[pathStack.length - 1].name}') 선택하기
+                  현재 위치(&apos;{pathStack[pathStack.length - 1].name}&apos;) 선택하기
                 </button>
               )}
             </div>

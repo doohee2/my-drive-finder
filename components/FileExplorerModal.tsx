@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { fetchWithSessionRetry } from "@/lib/fetchWithSessionRetry";
 
@@ -30,9 +30,32 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
   // Navigation state
   const [pathStack, setPathStack] = useState<{id: string, name: string}[]>([{ id: 'root', name: '내 드라이브' }]);
 
+  const fetchContents = useCallback(async (folderId: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetchWithSessionRetry(`/api/drive/explore?folderId=${encodeURIComponent(folderId)}`);
+      if (!res.ok) throw new Error("Failed to fetch folder contents");
+      
+      const data = await res.json();
+      setFolders(data.folders || []);
+      setFiles(data.files || []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "An error occurred");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    let cancelled = false;
+
     if (isOpen && session) {
-      fetchContents(pathStack[pathStack.length - 1].id);
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          void fetchContents("root");
+        }
+      });
     }
     
     // Lock body scroll when modal is open
@@ -40,47 +63,30 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
-      // Reset state on close
-      setPathStack([{ id: 'root', name: '내 드라이브' }]);
-      setFolders([]);
-      setFiles([]);
     }
     
     return () => {
+      cancelled = true;
       document.body.style.overflow = '';
     };
-  }, [isOpen, session]);
-
-  const fetchContents = async (folderId: string) => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetchWithSessionRetry(`/api/drive/explore?folderId=${folderId}`);
-      if (!res.ok) throw new Error("Failed to fetch folder contents");
-      
-      const data = await res.json();
-      setFolders(data.folders || []);
-      setFiles(data.files || []);
-    } catch (err: any) {
-      setError(err.message || "An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [isOpen, session, fetchContents]);
 
   const navigateTo = (folderId: string, folderName: string) => {
     setPathStack(prev => [...prev, { id: folderId, name: folderName }]);
-    fetchContents(folderId);
+    void fetchContents(folderId);
   };
 
   const navigateUpTo = (index: number) => {
     const newStack = pathStack.slice(0, index + 1);
     setPathStack(newStack);
-    fetchContents(newStack[newStack.length - 1].id);
+    void fetchContents(newStack[newStack.length - 1].id);
   };
 
   const handleClose = () => {
     if (downloadingId) return; // Prevent close during download
+    setPathStack([{ id: 'root', name: '내 드라이브' }]);
+    setFolders([]);
+    setFiles([]);
     onClose();
   };
 
@@ -138,14 +144,22 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
     try {
       let url = "";
       let finalName = file.name;
-      
+      let exportMimeType = file.mimeType || 'application/octet-stream';
+
       if (file.mimeType === 'application/vnd.google-apps.spreadsheet') {
-        url = `https://www.googleapis.com/drive/v3/files/${file.id}/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`;
+        exportMimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=${encodeURIComponent(exportMimeType)}`;
         if (!finalName.endsWith('.xlsx')) finalName += '.xlsx';
+      } else if (file.mimeType === 'application/vnd.google-apps.document') {
+        exportMimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=${encodeURIComponent(exportMimeType)}`;
+        if (!finalName.endsWith('.docx')) finalName += '.docx';
+      } else if (file.mimeType === 'application/vnd.google-apps.presentation') {
+        exportMimeType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+        url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=${encodeURIComponent(exportMimeType)}`;
+        if (!finalName.endsWith('.pptx')) finalName += '.pptx';
       } else {
-        url = `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`;
-        if (file.mimeType === 'application/vnd.google-apps.document' && !finalName.endsWith('.docx')) finalName += '.docx';
-        if (file.mimeType === 'application/vnd.google-apps.presentation' && !finalName.endsWith('.pptx')) finalName += '.pptx';
+        url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`;
       }
 
       const res = await fetchWithSessionRetry(url, {
@@ -173,7 +187,7 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
         }
       }
       
-      const blob = new Blob(chunks, { type: file.mimeType || 'application/octet-stream' });
+      const blob = new Blob(chunks, { type: exportMimeType });
       const objectUrl = window.URL.createObjectURL(blob);
       
       const a = document.createElement('a');
@@ -184,11 +198,12 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
       a.remove();
       window.URL.revokeObjectURL(objectUrl);
       
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (error.name === 'AbortError') {
         alert("다운로드가 취소되었습니다.");
       } else {
-        alert(err.message);
+        alert(error.message);
       }
     } finally {
       setDownloadingId(null);
@@ -209,7 +224,7 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
     setAbortController(controller);
     
     try {
-      const res = await fetchWithSessionRetry(`/api/drive/download?fileId=${file.id}&mimeType=${encodeURIComponent(file.mimeType)}`, {
+      const res = await fetchWithSessionRetry(`/api/drive/download?fileId=${encodeURIComponent(file.id)}&mimeType=${encodeURIComponent(file.mimeType)}`, {
         signal: controller.signal
       });
       if (!res.ok) throw new Error("다운로드에 실패했습니다.");
@@ -246,11 +261,12 @@ export function FileExplorerModal({ isOpen, onClose }: FileExplorerModalProps) {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (error.name === 'AbortError') {
         alert("다운로드가 취소되었습니다.");
       } else {
-        alert(err.message);
+        alert(error.message);
       }
     } finally {
       setDownloadingId(null);

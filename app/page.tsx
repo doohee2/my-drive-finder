@@ -36,9 +36,7 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [excludeQuery, setExcludeQuery] = useState("");
   const [excludeEnabled, setExcludeEnabled] = useState(false);
-  const [isFolderPickerOpen, setIsFolderPickerOpen] = useState(false);
   const [isFileExplorerOpen, setIsFileExplorerOpen] = useState(false);
-  const [folderPickerTab, setFolderPickerTab] = useState<'favorites' | 'browse'>('favorites');
   const [currentTab, setCurrentTab] = useState<'search' | 'favorites'>('search');
 
   // Upload Feature State
